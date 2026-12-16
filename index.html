@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Greyhaven • The Long Siege</title>
+    <link rel="icon" href="data:," />
+    <link rel="preload" href="./assets/greyhaven.png" as="image" />
+    <link rel="preload" href="./assets/cinzel.woff2" as="font" crossorigin />
+    <link rel="stylesheet" href="./game.css" />
+    <script type="module" src="./main.mjs"></script>
+  </head>
+  <body>
+    <canvas id="world" aria-label="Greyhaven game world" tabindex="-1"></canvas>
+    <canvas id="overlay"></canvas>
+    <main id="ui"></main>
+    <div id="toast" role="status"></div>
+    <dialog id="modal"></dialog>
+    <noscript>Greyhaven requires JavaScript and WebGL.</noscript>
+  </body>
+</html>

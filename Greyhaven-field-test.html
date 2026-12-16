@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Greyhaven • Field test</title>
+<link rel="stylesheet" href="game.css">
+<style>
+#test{position:fixed;top:13%;left:2%;width:min(410px,95%);z-index:10;max-height:82vh;overflow:auto;padding:18px;background:#091922ed;border:1px solid #ad8e58;color:#f7eedc;font:16px/1.32 Source,Segoe UI,sans-serif}#test p{margin:8px 0}#test button,#test select{font:inherit;min-height:34px;margin:4px 0;padding:4px 9px}#test select{width:100%}#test strong{color:#eac17c}#test small{display:block;line-height:1.3}summary{cursor:pointer;font:600 17px Georgia;color:#f7d89e}#test output{display:block;font-variant-numeric:tabular-nums}#test button{width:100%;justify-content:center}
+</style>
+<canvas id="world" class="playing"></canvas><canvas id="overlay"></canvas>
+<details open id="test"><summary>Greyhaven · Browser field test</summary>
+<p>Read-only replay. Campaign saves stay untouched.</p>
+<label>Scene<select id="sample">
+<option value="1">1 · First watch at 17 s</option>
+<option value="260">260 · Snow at 80 s</option>
+<option value="440">440 · North gate at 240 s</option>
+<option value="-440">440 · Looking into town at 240 s</option>
+</select></label>
+<label>Preset<select id="quality"><option value="1">Balanced</option><option value="0">Low</option><option value="2">High</option></select></label>
+<button id="run">Run 120 frames</button>
+<output id="out" aria-live="polite">Loading the valley…</output>
+<p><small>Compare the same camera, window size and preset. Frame intervals include browser scheduling and rendering. The simulation is held at the selected time. Counters include shadow passes. This test measures the current build only.</small></p>
+</details>
+<script type="module">
+import {makeActor} from './models.mjs';
+import * as T from './vendor/three.module.js';
+import {createBattle} from './battle.mjs';
+import {siegeFor} from './campaign.mjs';
+import {stats} from './realm.mjs';
+import {garrison} from './skirmish.mjs';
+import {View, buildingHeight} from './view.mjs';
+import {drawHud} from './hud.mjs';
+const $=id=>document.getElementById(id),w=$('world'),ol=$('overlay'),c=ol.getContext('2d'),out=$('out');
+const opts={quality:1,gore:true};
+let view,busy=false,ready=false;
+const tick=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
+function statsText(arr){
+  const sorted=arr.slice().sort((a,b)=>a-b);
+  return [.5,.95].map(q=>sorted[Math.ceil(sorted.length*q)-1].toFixed(1)).join(' / ')+' ms';
+}
+async function measure(auto=false){
+ if(busy||!ready)return;
+ busy=true;
+ const controls=[...document.querySelectorAll('#test select,#test button')];
+ for(const b of controls)b.disabled=true;
+ try{
+ const sel=+$('sample').value,n=Math.abs(sel),seconds=n===1?17:n===260?80:240;
+ opts.quality=+$('quality').value;
+ view.resize(opts);
+ const d=Math.min(2,devicePixelRatio);
+ ol.width=innerWidth*d;ol.height=innerHeight*d;c.setTransform(d,0,0,d,0,0);
+ const t=garrison(n),m=siegeFor(n);
+ for(const b of t.buildings)b.height=buildingHeight(b.type,b.level);
+ const s=createBattle(t,m,stats(t));
+ view.sync(s,false);
+ out.textContent='Replaying to '+seconds+' seconds…';
+ await pause();
+ for(let i=1;i<=seconds*40;i++){
+  s.step(.025);
+  s.events.length=0;
+  if(s.fallen.length||i%800===0){
+    for(const a of s.fallen){
+      const o=view.finish(makeActor(a.kind),'soldier');
+      o.position.set(a.x,a.y,a.z);o.rotation.y=a.facing;view.figures.add(o);view.dolls.drop(o,a,s);
+    }
+    s.fallen.length=0;
+    await pause();
+  }
+  if(i%4===0)view.dolls.update(.1,s);
+ }
+ if(sel<0)Object.assign(s.player,{yaw:Math.PI,pitch:-.21});
+ view.prevTime=s.time;
+ const info=view.gl.info;info.autoReset=false;
+ function paint(i){
+   info.reset();
+   view.render(seconds+i/60,s,m.weather);
+   c.clearRect(0,0,innerWidth,innerHeight);
+   drawHud(c,innerWidth,innerHeight,s,m,view,{help:true,locked:true,hit:0,hurt:0});
+ }
+ paint(0);
+ const blurb=()=>'<p><strong>'+w.width+' × '+w.height+' · Siege '+n+'</strong><br>'+s.enemies.length+' attackers · '+s.guards.filter(x=>x.hp>0).length+' guards · '+view.dolls.bodies.length+' fallen<br>'+info.render.calls.toLocaleString('en-US')+' calls · '+info.render.triangles.toLocaleString('en-US')+' triangles</p>';
+ out.innerHTML=blurb()+(auto?'':'Warming up…');
+ if(auto)return;
+ for(let i=0;i<20;i++){await tick();paint(i)}
+ const elapsed=[];let last=await tick();
+ for(let i=0;i<120;i++){
+   if(document.hidden)throw Error('Keep the tab in view and run again.');
+   paint(20+i);const now=await tick();elapsed.push(now-last);last=now;
+ }
+ out.innerHTML=blurb()+'<strong>Median / 95th percentile</strong><br>'+statsText(elapsed)+' across 120 frames.';
+ }catch(e){out.textContent=e.message}finally{busy=false;for(const b of controls)b.disabled=false}
+}
+
+$('run').onclick=()=>measure();
+$('sample').onchange=$('quality').onchange=()=>measure(true);
+T.DefaultLoadingManager.onLoad=()=>{ready=true;measure(true)};
+try{view=new View(w,opts,()=>{})}catch(e){out.textContent='This test requires WebGL. '+e.message}
+</script></html>
